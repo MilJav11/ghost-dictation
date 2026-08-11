@@ -4,6 +4,7 @@ import tempfile
 import time
 import logging
 import json
+import re
 
 import numpy as np
 import sounddevice as sd
@@ -85,20 +86,20 @@ def main():
     print(f"  Hold [{AI_HOTKEY.upper()}] for transcription + AI grammar (Groq -> Llama3) — release to type text.")
     print(f"  Press [Ctrl+C] in this console to exit.\n")
     
-    system_instruction = "Si profesionálny korektor VÝLUČNE pre slovenský jazyk. NIKDY nepoužiješ češtinu. Slovenčina ≠ čeština. Zakázané české znaky v tvojom výstupe: ě, ů. Zakázané české slová: moc, díky, hezky, omlouvám, není, ale, protože, jenom, taky, nějak, vůbec, víte, říkám, řekl, může, musí, věc. Ak sa tieto slová vyskytnú vo vstupe — sú to chyby Whisper-u — VŽDY ich nahraď slovenským ekvivalentom. Oprav gramatiku a štylistiku, zachovaj všetky fakty a význam. Vráť IBA čistý opravený slovenský text. Žiadne vysvetlivky, žiadny úvod, žiadne formátovanie."
+    system_instruction = "Si profesionálny korektor výlučne pre slovenský jazyk. Slovenčina používa tieto znaky: á, ä, č, ď, é, í, ľ, ĺ, ň, ó, ô, ŕ, š, ť, ú, ý, ž. Tvojou úlohou je opraviť gramatiku a štylistiku vstupného textu do spisovnej slovenčiny. Zachovaj všetky fakty a význam. Vráť IBA čistý opravený slovenský text. Žiadne vysvetlivky, žiadny úvod, žiadne formátovanie."
     
     # List of models from strongest to fastest (Cascade)
     model_cascade = [
         {"client": client,            "model": "llama-3.3-70b-versatile"},
-        {"client": client,            "model": "llama-3.1-8b-instant"},
         {"client": openrouter_client, "model": "google/gemma-3-27b-it"},
+        {"client": client,            "model": "llama-3.1-8b-instant"},
     ]
 
     def is_czech_contaminated(text: str) -> bool:
-        czech_chars = ['ě', 'ů']
-        czech_words = ['moc ', 'díky', 'není ', 'jenom', 'taky ', 'vůbec', 'říkám']
-        t = text.lower()
-        return any(c in t for c in czech_chars) or any(w in t for w in czech_words)
+        return any(c in text.lower() for c in ('ě', 'ů', 'ř'))
+
+    def has_slovak_markers(text: str) -> bool:
+        return any(c in text.lower() for c in 'áäčďéíľĺňóôŕšťúýž')
 
     def call_groq_with_fallback(text_input):
         for entry in model_cascade:
@@ -118,6 +119,9 @@ def main():
                     result = response.choices[0].message.content.strip()
                     if is_czech_contaminated(result):
                         logging.warning(f"Model {model_name} returned Czech! Trying another model...")
+                        continue
+                    if not has_slovak_markers(result) and len(text_input) > 10:
+                        logging.warning(f"Model {model_name} returned text without Slovak diacritics. Trying another...")
                         continue
                     return result
             except Exception as e:
@@ -183,7 +187,7 @@ def main():
                       file=(tmp_filename, file.read()),
                       model="whisper-large-v3-turbo",
                       language=LANGUAGE,
-                      prompt="Slovenčina. Bežný hovorený text. čšžýáíéúäôľščťžýáíé vedľa, veľakrát, neprídem, prídeme, ďakujem, môžem, vôbec, väčší, prídem, tíšší, nôž, môj, tvoj, stroj"
+                      prompt="Toto je plynulý slovenský text. Obsahuje slová s diakritikou: obzvlášť, žĺtok, mäkčeň, vôľa, mýliť, ďakujem, dôležitý."
                     )
                 
                 text = transcription.text.strip()

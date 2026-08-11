@@ -31,3 +31,4 @@ OPENROUTER_API_KEY=sk-or-...  # optional, enables SK fallback model
 - API keys managed via `.env` (excluded from Git via `.gitignore`)
 - Zero hallucination policy via strict system prompting
 - Clipboard-based paste — full Unicode/diacritics support
+- 🎙️ **Privacy:** Audio recordings are sent to Groq API for transcription and are not used for model training.
